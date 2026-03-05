@@ -156,7 +156,17 @@ def register_session_commands(cli):
         default=None,
         help="Where to save storage_state.json (default: $NOTEBOOKLM_HOME/storage_state.json)",
     )
-    def login(storage):
+    @click.option(
+        "--headless",
+        is_flag=True,
+        help="Use headless mode (no display required). Works on servers/CI/CD.",
+    )
+    @click.option(
+        "--screenshots",
+        is_flag=True,
+        help="Save debug screenshots in /tmp (useful for troubleshooting)",
+    )
+    def login(storage, headless, screenshots):
         """Log in to NotebookLM via browser.
 
         Opens a browser window for Google login. After logging in,
@@ -164,6 +174,9 @@ def register_session_commands(cli):
 
         Note: Cannot be used when NOTEBOOKLM_AUTH_JSON is set (use file-based
         auth or unset the env var first).
+
+        Use --headless for servers/CI/CD where no display is available.
+        This mode uses anti-detection Chrome flags and works without xvfb.
         """
         # Check for conflicting env var
         if os.environ.get("NOTEBOOKLM_AUTH_JSON"):
@@ -176,6 +189,39 @@ def register_session_commands(cli):
                 "  2. Continue using NOTEBOOKLM_AUTH_JSON for authentication"
             )
             raise SystemExit(1)
+
+        # Handle headless mode
+        if headless:
+            console.print("[yellow]Using headless authentication mode (no display required)[/yellow]")
+            console.print("[dim]This uses anti-detection Chrome flags for headless auth[/dim]")
+
+            # Get path to headless_login.py script
+            script_dir = Path(__file__).parent.parent.parent.parent / "scripts"
+            headless_script = script_dir / "headless_login.py"
+
+            if not headless_script.exists():
+                console.print(f"[red]Headless login script not found: {headless_script}[/red]")
+                raise SystemExit(1)
+
+            # Build command
+            import shutil
+            cmd = [sys.executable, str(headless_script)]
+            if storage:
+                cmd.extend(["--storage", str(storage)])
+            if screenshots:
+                cmd.append("--screenshots")
+
+            console.print(f"[dim]Running: {' '.join(cmd)}[/dim]")
+
+            # Run headless login
+            result = subprocess.run(cmd, capture_output=False)
+
+            if result.returncode != 0:
+                console.print("[red]Headless login failed[/red]")
+                raise SystemExit(1)
+
+            # Headless login handles its own success message
+            raise SystemExit(0)
 
         try:
             from playwright.sync_api import sync_playwright
