@@ -23,6 +23,7 @@ It saves auth data in the same format as the official login command.
 """
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -219,45 +220,36 @@ def extract_tokens(page: Page) -> tuple[str, str]:
 # ============================================================================
 
 def get_credentials() -> tuple[str, str]:
-    """Get Google credentials from Vault or prompt user.
+    """Get Google credentials.
 
     Returns:
         (email, password)
 
-    Note: This is a placeholder. In production, integrate with your
-    Vault system or environment variables.
-    """
-    # Check Vault first
-    vault_token_file = Path.home() / ".vault-token"
-    if vault_token_file.exists():
-        try:
-            import subprocess
-            result = subprocess.run(
-                ["curl", "-s", "-k",
-                 "--header", f"X-Vault-Token: {vault_token_file.read_text().strip()}",
-                 "http://localhost:8200/v1/secret/data/openclaw/google/chad.agl15@gmail.com"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            if result.returncode == 0:
-                import json
-                data = json.loads(result.stdout)
-                if "data" in data and "data" in data["data"]:
-                    creds = data["data"]["data"]
-                    email = creds.get("email")
-                    password = creds.get("password")
-                    if email and password:
-                        print(f"[+] Loaded credentials from Vault")
-                        return email, password
-        except Exception as e:
-            print(f"[-] Vault lookup failed: {e}")
+    Environment Variables:
+        NOTEBOOKLM_EMAIL: Google email address
+        NOTEBOOKLM_PASSWORD: Google password
 
-    # Fallback: prompt user
-    print("\n[bold]Enter Google credentials:[/bold]")
-    email = input("Email: ").strip()
-    import getpass
-    password = getpass.getpass("Password: ").strip()
+    Note: For custom credential providers (keyring, secret managers, etc.),
+    implement your own get_credentials() function or pass credentials via
+    environment variables.
+    """
+    # Check environment variables first
+    email = os.environ.get("NOTEBOOKLM_EMAIL")
+    password = os.environ.get("NOTEBOOKLM_PASSWORD")
+
+    if email and password:
+        return email, password
+
+    # Prompt user if not set
+    print()
+    print("Google credentials not found in environment variables.")
+    print()
+    if not email:
+        email = input("Enter Google email: ").strip()
+    if not password:
+        import getpass
+        password = getpass.getpass("Enter Google password: ").strip()
+
     return email, password
 
 
@@ -311,8 +303,8 @@ def main():
                        help="Path to save storage_state.json")
     parser.add_argument("--screenshots", action="store_true",
                        help="Save debug screenshots")
-    parser.add_argument("--email", help="Google email (auto-detected from Vault)")
-    parser.add_argument("--password", help="Google password (auto-detected from Vault)")
+    parser.add_argument("--email", help="Google email (overrides env var)")
+    parser.add_argument("--password", help="Google password (overrides env var)")
 
     args = parser.parse_args()
 
