@@ -224,10 +224,25 @@ def get_credentials() -> tuple[str, str]:
     Returns:
         (email, password)
 
-    Note: This is a placeholder. In production, integrate with your
-    Vault system or environment variables.
+    Environment Variables:
+        NOTEBOOKLM_VAULT_EMAIL: Email to use for Vault path lookup (e.g., chad.agl15@gmail.com)
+        NOTEBOOKLM_EMAIL: Direct email override (if set, uses this instead of Vault)
+        NOTEBOOKLM_PASSWORD: Direct password override (if set, uses this instead of Vault)
     """
-    # Check Vault first
+    # Check for direct env var override first
+    email = os.environ.get("NOTEBOOKLM_EMAIL")
+    password = os.environ.get("NOTEBOOKLM_PASSWORD")
+
+    if email and password:
+        return email, password
+
+    # Check Vault
+    vault_email = os.environ.get("NOTEBOOKLM_VAULT_EMAIL")
+    if not vault_email:
+        print("Note: Set NOTEBOOKLM_VAULT_EMAIL to load credentials from Vault")
+        print("      Or set NOTEBOOKLM_EMAIL and NOTEBOOKLM_PASSWORD directly")
+        vault_email = input("Enter Google email: ")
+
     vault_token_file = Path.home() / ".vault-token"
     if vault_token_file.exists():
         try:
@@ -235,7 +250,7 @@ def get_credentials() -> tuple[str, str]:
             result = subprocess.run(
                 ["curl", "-s", "-k",
                  "--header", f"X-Vault-Token: {vault_token_file.read_text().strip()}",
-                 "http://localhost:8200/v1/secret/data/openclaw/google/chad.agl15@gmail.com"],
+                 f"http://localhost:8200/v1/secret/data/openclaw/google/{vault_email}"],
                 capture_output=True,
                 text=True,
                 timeout=10,
